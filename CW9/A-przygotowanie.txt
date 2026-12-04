@@ -1,0 +1,106 @@
+LABORATORIUM 9 - CA, TLS I MTLS
+
+JAK SIĘ PRZYGOTOWAĆ
+
+Ten materiał zawiera zakres, objaśnienia i ćwiczenia do przygotowania przed zajęciami.
+Pracuj na przykładach podanych poniżej. Odpowiedzi możesz najpierw opracować na kartce;
+uruchomienie przykładów pomaga sprawdzić rozumowanie. Źródła na końcu są uzupełniające.
+Na zajęcia przynieś własne notatki i przygotuj dostęp do swojego repozytorium.
+
+ZAKRES DO NAUCZENIA SIĘ
+
+- Infrastruktura klucza publicznego: urząd certyfikacji (CA), certyfikat X.509, łańcuch zaufania,
+  magazyn zaufanych CA klienta. Certyfikat samopodpisany a podpisany przez CA.
+- Pola i rozszerzenia X.509: subject, issuer, okres ważności, basicConstraints (CA:TRUE/FALSE),
+  keyUsage, extendedKeyUsage (serverAuth, clientAuth), subjectAltName (DNS, IP).
+- Żądanie podpisania certyfikatu (CSR). Rola klucza prywatnego CA i jego ochrona hasłem.
+- OpenSSL 3: genpkey, req (-new, -x509, -subj, -addext), x509 (-req, -CA, -CAkey,
+  -CAcreateserial, -extfile, -text), verify (-CAfile, -purpose), s_client (-brief).
+- TLS 1.2 i 1.3: uścisk dłoni, weryfikacja łańcucha i nazwy serwera, wersja protokołu.
+- Apache mod_ssl: Listen, VirtualHost, SSLEngine, SSLCertificateFile, SSLCertificateKeyFile,
+  SSLProtocol, SSLCACertificateFile, SSLVerifyClient, SSLVerifyDepth.
+- mTLS: uwierzytelnienie klienta certyfikatem. Uwierzytelnienie a autoryzacja.
+- curl: --cacert, --cert, --key, -w "%{http_code}". Kody błędów 60, 35 i 56.
+- Związek z laboratorium 5: Basic przesyła hasło w Base64; poufność zapewnia dopiero TLS.
+
+PRZED ZAJĘCIAMI
+
+1. Przeczytaj objaśnienia i ułóż opisaną niżej kolejność tworzenia certyfikatu.
+2. Przeanalizuj przykład rozszerzeń i trzy przypadki z samokontroli.
+3. Zapisz, które elementy wolno udostępniać, a które muszą pozostać tajne.
+
+OBJAŚNIENIA I PRZYKŁAD
+
+Certyfikat wiąże klucz publiczny z tożsamością i zawiera podpis wystawcy. subject opisuje
+podmiot, issuer wystawcę, a notBefore/notAfter okres ważności. Zaufanie wynika z łańcucha
+do CA w magazynie zaufania klienta. Sam podpis i szyfrowanie połączenia nie potwierdzają,
+że połączyliśmy się z właściwym serwerem. Certyfikat samopodpisany nie jest automatycznie
+zaufany: klient musi otrzymać zaufanie do niego inną wiarygodną drogą.
+
+Kolejność: klucz prywatny CA -> certyfikat CA -> klucz prywatny serwera -> CSR serwera
+-> certyfikat serwera podpisany przez CA. CSR zawiera klucz publiczny i żądane dane,
+lecz nie klucz prywatny. CA zatwierdza tożsamość i rozszerzenia, a nie kopiuje ich bez kontroli.
+Klucze prywatne zachowujemy w tajemnicy; certyfikaty i CSR można udostępniać.
+
+Przykładowe rozszerzenia certyfikatu serwera, zapis w formacie OpenSSL:
+  basicConstraints = critical,CA:FALSE
+  keyUsage = critical,digitalSignature,keyEncipherment
+  extendedKeyUsage = serverAuth
+  subjectAltName = DNS:serwer.test,IP:127.0.0.1
+CA:FALSE oznacza certyfikat końcowy. keyUsage ogranicza operacje klucza,
+extendedKeyUsage jego przeznaczenie, a SAN nazwy i adresy serwera. Dla CA potrzebne
+są CA:TRUE i keyCertSign; dla uwierzytelniania klienta używa się clientAuth.
+Klient sprawdza m.in. łańcuch, ważność, przeznaczenie i zgodność nazwy z SAN.
+Wpis DNS:localhost nie zastępuje wpisu IP:127.0.0.1.
+
+OpenSSL: genpkey tworzy klucz; req -new tworzy CSR; req -x509 certyfikat samopodpisany;
+x509 -req podpisuje CSR, gdy podasz -CA, -CAkey i rozszerzenia przez -extfile.
+verify -CAfile sprawdza łańcuch, -purpose przeznaczenie; nazwę sprawdza się dodatkowo.
+s_client służy do diagnostyki połączenia TLS. Weryfikację błędów trzeba w nim jawnie
+egzekwować, np. -verify_return_error; sam komunikat o połączeniu nie wystarcza.
+
+W Apache Listen i VirtualHost wybierają adres/port, SSLEngine włącza TLS,
+SSLCertificateFile wskazuje certyfikat, a SSLCertificateKeyFile klucz prywatny.
+SSLProtocol ogranicza wersje protokołu. mTLS dodaje weryfikację certyfikatu klienta:
+SSLCACertificateFile wskazuje zaufane CA, SSLVerifyClient require wymaga certyfikatu,
+a SSLVerifyDepth ogranicza głębokość łańcucha. Uwierzytelnienie nie przyznaje samo w sobie
+uprawnień do wszystkich zasobów; te określa osobna reguła autoryzacji aplikacji.
+
+curl --cacert określa zaufane CA; --cert i --key to certyfikat oraz klucz klienta.
+-w '%{http_code}' pokazuje kod HTTP, o ile doszło do odpowiedzi HTTP. Nieudany handshake
+może dać 000 i kod wyjścia curl, np. 60 (weryfikacja serwera), 35 lub 56 (błąd TLS/odbioru).
+Kody zależą od miejsca awarii i biblioteki TLS. HTTP Basic koduje hasło w Base64;
+dopiero poprawnie zweryfikowany TLS zapewnia poufność transportu.
+
+SAMOKONTROLA
+
+1. SAN zawiera tylko DNS:localhost. Czy pasuje do połączenia z 127.0.0.1?
+2. Co musi być tajne: certyfikat CA czy jego klucz prywatny?
+3. Serwer ufa CA-A, klient przedstawia certyfikat podpisany przez niezależne CA-B.
+   Czy sama poprawność podpisu certyfikatu wystarczy do zaakceptowania klienta?
+
+ODPOWIEDZI DO SAMOKONTROLI
+
+1. Nie; brakuje właściwego wpisu IP w SAN.
+2. Klucz prywatny CA. Jego ujawnienie umożliwia wystawianie fałszywych certyfikatów.
+3. Nie. Potrzebny jest również łańcuch do zaufanego CA oraz pozostałe poprawne parametry.
+
+ZASADY
+
+Trzy zadania po 1 pkt. 90 minut (2 x 45), w tym czas na raport i oddanie.
+Polecenia OpenSSL i konfigurację Apache piszesz samodzielnie. Kontener zapewnia środowisko.
+Dozwolone są materiały ISOD, dokumentacja, własne notatki i wcześniej przygotowany własny kod.
+Podczas zajęć wyłącz czaty i podpowiedzi oparte na LLM. Wyjaśniasz swoje polecenia i konfigurację.
+Oddajesz jeden plik raportu w formacie tekstowym, np. TXT, MD lub PDF z tekstem.
+Nazwa pliku jest dowolna. Raport należy oddać do końca zajęć.
+
+ŹRÓDŁA UZUPEŁNIAJĄCE
+
+- ISOD: Laboratorium 9 (Certyfikaty SSL/TLS).
+- OpenSSL req: https://docs.openssl.org/3.5/man1/openssl-req/
+- OpenSSL x509: https://docs.openssl.org/3.5/man1/openssl-x509/
+- Rozszerzenia X.509 v3: https://docs.openssl.org/3.5/man5/x509v3_config/
+- OpenSSL s_client: https://docs.openssl.org/3.5/man1/openssl-s_client/
+- Apache mod_ssl: https://httpd.apache.org/docs/2.4/mod/mod_ssl.html
+- Apache, uwierzytelnienie certyfikatem klienta: https://httpd.apache.org/docs/2.4/ssl/ssl_howto.html
+- RFC 5280, profil certyfikatów X.509: https://datatracker.ietf.org/doc/html/rfc5280

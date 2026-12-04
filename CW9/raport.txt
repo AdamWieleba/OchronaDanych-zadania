@@ -1,0 +1,27 @@
+Adam Wieleba 337634, https://github.com/AdamWieleba/OchronaDanych-zadania/tree/main/CW9
+Polecenia OpenSSL i ich wyniki znajdują się w CW9/dowody.md
+
+## Zadanie 1 
+
+serwer.crt: OK
+
+Issuer: CN=Lab9 CA AdamWieleba
+Subject: CN=localhost
+SAN: DNS:localhost
+EKU: TLS Web Server Authentication
+
+Certyfikat serwera ma mieć CA:FALSE, bo jest certyfikatem końcowym i nie może pełnić roli CA
+
+
+## Zadanie 2
+
+Z zaufanym CA  -  HTTP 200
+Bez wskazania CA  -  HTTP 000, curl 60 unable to get local issuer certificate
+Z zaufanym CA i inną nazwą  -  HTTP 000, curl 60 no alternative certificate subject name matches target IPv4 address '127.0.0.1'
+
+[...]
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+
+Klient poza poprawnym podpisem certyfikatu sprawdza zgodność nazwy hosta/adresu IP z SAN
+
