@@ -1,0 +1,98 @@
+LABORATORIUM 10 - SZYFROWANIE RÓWNOLEGŁE
+
+JAK SIĘ PRZYGOTOWAĆ
+
+Ten materiał zawiera zakres, objaśnienia i ćwiczenia do przygotowania przed zajęciami.
+Pracuj na przykładach podanych poniżej. Odpowiedzi możesz najpierw opracować na kartce;
+uruchomienie przykładów pomaga sprawdzić rozumowanie. Źródła na końcu są uzupełniające.
+Na zajęcia przynieś własne notatki i przygotuj dostęp do swojego repozytorium.
+
+ZAKRES DO NAUCZENIA SIĘ
+
+- Tryby AES: ECB, CBC, CTR. Wzory szyfrowania i deszyfrowania każdego trybu.
+  Które bloki zależą od których i co z tego wynika dla równoległości.
+- Dopełnienie PKCS#7 i to, dlaczego usuwa się je tylko raz, na końcu całej wiadomości.
+- CTR: blok licznika (nonce i numer bloku), strumień klucza, skutki powtórzenia licznika.
+- Dlaczego ECB ujawnia powtórzenia danych. Liczenie różnych bloków (zbiór / set).
+- Pula procesów lub wątków w wybranym języku: map z zachowaniem kolejności wyników.
+  Python: multiprocessing / concurrent.futures, globalna blokada interpretera (GIL).
+  Java: ExecutorService; Go: gorutyny; C++: std::thread lub OpenMP.
+- Koszty równoległości: utworzenie puli, kopiowanie danych, łączenie wyników, liczba rdzeni.
+  Prawo Amdahla.
+- Pomiar czasu: zegar monotoniczny (np. time.perf_counter), powtórzenia, mediana, MiB/s.
+- Szyfrowanie uwierzytelnione (AES-GCM) i dlaczego tag obejmuje całą wiadomość.
+
+PRZED ZAJĘCIAMI
+
+1. Przygotuj środowisko wybranego języka, bibliotekę AES i dostęp do GitHuba.
+   Przykład dla Pythona: pakiet cryptography albo pycryptodome.
+2. Sprawdź w dokumentacji biblioteki, jak zadać pełny 16-bajtowy blok licznika CTR
+   (np. cryptography: modes.CTR(blok), pycryptodome: nonce i initial_value, Java: IvParameterSpec).
+3. Uruchom prosty przykład puli 4 pracowników, który zwraca wyniki w kolejności zadań.
+   W Windows i macOS kod tworzący pulę procesów Pythona umieść w bloku if __name__ == "__main__".
+4. Sprawdź, ile rdzeni ma Twój komputer, i zamknij zbędne programy przed pomiarem.
+
+OBJAŚNIENIA I PRZYKŁAD
+
+AES ma blok długości 16 B. E_K i D_K oznaczają szyfrowanie i deszyfrowanie jednego bloku,
+XOR alternatywę wykluczającą, P_i tekst jawny, C_i szyfrogram. Numerujemy bloki od 0.
+ECB: C_i = E_K(P_i), P_i = D_K(C_i). Bloki są niezależne w obie strony, ale jednakowe
+bloki jawne dają jednakowe szyfrogramy, ujawniając wzorce danych.
+CBC: C_i = E_K(P_i XOR C_(i-1)); P_i = D_K(C_i) XOR C_(i-1), z C_(-1) = IV.
+Szyfrowanie jest sekwencyjne; przy deszyfrowaniu wszystkie bloki szyfrogramu są dostępne,
+więc można pracować równolegle. Porcja potrzebuje poprzedniego bloku szyfrogramu lub IV.
+CTR: C_i = P_i XOR E_K(counter_i), deszyfrowanie identyczne. Counter musi być unikatowy
+dla każdego bloku przy danym kluczu. Powtórzenie daje C XOR C' = P XOR P', ujawniając
+zależność tekstów jawnych. CTR można liczyć równolegle i nie wymaga dopełnienia.
+
+Przykład CTR: pierwsza porcja obejmuje bajty 0..63, druga 64..127. Każda ma 4 bloki AES.
+Jeśli licznik pierwszego bloku ma wartość N, druga porcja zaczyna od N+4, nie od N.
+Dla podziału na granicy bloku przesunięcie licznika to offset_w_bajtach / 16.
+Nie przenoś przepełnienia licznika do części nonce; rozmiar danych musi mieścić się w liczniku.
+
+PKCS#7 dodaje k bajtów o wartości k. Przy długości 30 B i bloku 16 B dodajesz 02 02;
+przy długości 32 B dodajesz cały blok szesnastu bajtów 10 w zapisie szesnastkowym.
+Dopełniaj całą wiadomość przed podziałem i sprawdzaj/usuwaj dopełnienie raz po połączeniu.
+
+Pula rozdziela porcje między pracowników. Wyniki muszą wrócić w kolejności danych,
+nie ukończenia zadań: dla funkcji x*x i wejścia [3, 1, 2] oczekuj [9, 1, 4].
+Przy procesach Pythona twórz pulę pod if __name__ == "__main__". GIL może ograniczać
+wątki wykonujące kod Pythona; biblioteki natywne mogą go zwalniać. Koszty uruchomienia
+puli, kopiowania i łączenia danych mogą przewyższać zysk z równoległości.
+Prawo Amdahla: przy części sekwencyjnej s i p pracownikach przyspieszenie jest najwyżej
+1/(s + (1-s)/p), jeszcze przed doliczeniem narzutów.
+
+Najpierw porównaj bajtowo wynik z wersją sekwencyjną. Potem mierz zegarem monotonicznym,
+powtarzaj pomiary i podawaj medianę. Dla 8 MiB w 0.5 s przepustowość wynosi 16 MiB/s.
+ECB, CBC i CTR same nie zapewniają integralności. GCM dodaje tag uwierzytelniający;
+nie traktuj oddzielnie liczonych tagów porcji jako tagu całej wiadomości.
+
+SAMOKONTROLA
+
+1. Jakie dane są potrzebne do odszyfrowania bloku CBC o indeksie 5?
+2. Od którego indeksu bloku zaczyna porcja CTR rozpoczynająca się od bajtu 131072?
+3. Dlaczego czterech pracowników może działać wolniej niż jeden?
+
+ODPOWIEDZI DO SAMOKONTROLI
+
+1. Klucz, C_5 i C_4. Poprzedni blok tekstu jawnego nie jest potrzebny.
+2. Od 8192, bo 131072/16 = 8192; licznik początkowy porcji trzeba o tyle zwiększyć.
+3. Narzut uruchomienia, kopiowania i łączenia może być większy niż zaoszczędzony czas.
+
+ZASADY
+
+Trzy zadania po 1 pkt. 90 minut (2 x 45), w tym czas na raport i oddanie.
+Kod piszesz samodzielnie w dowolnym języku z biblioteką AES.
+Dozwolone są materiały ISOD, dokumentacja, własne notatki i wcześniej przygotowany własny kod.
+Podczas zajęć wyłącz czaty i podpowiedzi oparte na LLM. Wyjaśniasz działanie programu.
+Oddajesz jeden plik raportu w formacie tekstowym, np. TXT, MD lub PDF z tekstem.
+Nazwa pliku jest dowolna. Raport należy oddać do końca zajęć.
+
+ŹRÓDŁA UZUPEŁNIAJĄCE
+
+- ISOD: Laboratorium 10 (Szyfrowanie równoległe).
+- NIST SP 800-38A, tryby ECB, CBC i CTR: https://csrc.nist.gov/pubs/sp/800/38/a/final
+- NIST SP 800-38D, GCM: https://csrc.nist.gov/pubs/sp/800/38/d/final
+- Python concurrent.futures: https://docs.python.org/3/library/concurrent.futures.html
+- Python multiprocessing: https://docs.python.org/3/library/multiprocessing.html
+- Python cryptography, szyfry symetryczne: https://cryptography.io/en/latest/hazmat/primitives/symmetric-encryption/

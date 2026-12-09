@@ -1,0 +1,13 @@
+Adam Wieleba 337634, https://github.com/AdamWieleba/OchronaDanych-zadania/tree/main/CW10
+W katalogu pliki-dla-studentow: python z1.py
+
+## Zadanie 1
+Czy kryptogramy są identyczne: True
+Hash kryptogramu: 0fecf2c23e0637073a34e36217a3025feb7aa5c25b4db1e1f2a0e9e2120ff5d3
+
+Liczba wszystkich bloków: 65536
+Liczba różnych bloków: 32768
+
+ECB można zrównoleglić, ponieważ każdy blok jest szyfrowany niezależnie. 
+Liczba różnych bloków pokazuje, że część bloków tekstu jawnego się powtarza (mogą ujawniać pewne wzorce)
+
